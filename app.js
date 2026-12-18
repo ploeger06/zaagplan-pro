@@ -1,5 +1,4 @@
 const $=id=>document.getElementById(id);
-const androidApp=new URLSearchParams(location.search).get("app")==="android"&&typeof window.AndroidZaag!=="undefined";
 const defaultState=()=>({stock:5880,kerf:0,allowFlip:true,useInventory:true,inventory:[],project:'',rows:[{profile:'40x40x3',length:1250,qty:10}]});
 let state=defaultState(),result=null,toastTimer;
 try{const stored=JSON.parse(localStorage.getItem('zaagplan-pro-v1'));if(stored&&Array.isArray(stored.rows)&&stored.rows.every(r=>r&&typeof r==='object'))state={...state,...stored};}catch{}
@@ -126,10 +125,10 @@ function report(){
  if(r.totalInventory){s+='\nVOORRAAD\n';for(const v of r.inventory)s+=v.profile+' '+mm(v.length)+': '+v.used+' gebruikt, '+v.unused+' over van '+v.available+'\n';}
  for(const g of r.profiles){s+='\n'+g.profile+': '+g.fromStock+' voorraad, '+g.buyBars+' nieuw, '+g.pieces+' stuks\n';for(const p of g.patterns)s+=p.count+'× '+(p.source==='inventory'?'voorraad':'nieuw')+' '+mm(p.capacity)+': '+p.cuts.map(c=>cutText(c)+(c.flipped?' (omgedraaid)':'')).join(' + ')+' | Rest '+mm(p.remaining)+' | Verstekbesparing '+mm(p.saved)+' | Zaagverlies '+mm(p.loss)+'\n';for(const c of g.unplaced)s+='NIET INGEPLAND: '+c.qty+'× '+cutText(c)+'\n';}return s;
 }
-$('copy').onclick=async()=>{if(!result)return;try{if(androidApp)window.AndroidZaag.copyText(report());else if(typeof window.DesktopZaag!=="undefined")await window.DesktopZaag.copyText(report());else await navigator.clipboard.writeText(report());notify('Overzicht gekopieerd.');}catch{notify('Kopiëren is niet beschikbaar. Gebruik Download.');}};
+$('copy').onclick=async()=>{if(!result)return;try{if(typeof window.DesktopZaag!=="undefined")await window.DesktopZaag.copyText(report());else await navigator.clipboard.writeText(report());notify('Overzicht gekopieerd.');}catch{notify('Kopiëren is niet beschikbaar. Gebruik Download.');}};
 function fileName(ext){return 'zaagplan'+(state.project?'-'+state.project.replace(/[^\p{L}\p{N}-]+/gu,'-'):'')+'.'+ext;}
 function downloadFile(url,ext,revoke=false){
- if(androidApp){fetch(url).then(r=>r.blob()).then(blob=>{const reader=new FileReader();reader.onload=()=>window.AndroidZaag.saveFile(fileName(ext),blob.type||'application/octet-stream',String(reader.result).split(',')[1]);reader.onerror=()=>notify('Bestand maken mislukt.');reader.readAsDataURL(blob);}).catch(()=>notify('Bestand maken mislukt.'));return;}
+
  const a=el('a');a.href=url;a.download=fileName(ext);document.body.append(a);a.click();a.remove();if(revoke)setTimeout(()=>URL.revokeObjectURL(url),120000);}
 let exportUrl=null;
 $('download').onclick=()=>{if(!result||!result.pieces)return;$('export-error').hidden=true;$('export-ready').hidden=true;$('export-dialog').showModal();};
@@ -138,13 +137,13 @@ document.querySelectorAll('[data-format]').forEach(button=>button.onclick=()=>{
  const f=button.dataset.format;try{
   let data,type;if(f==='jpg'){const encoded=zaagExport.createJpg(result,state.project).split(',')[1];if(!encoded)throw Error('Afbeelding maken lukt niet. Kies PDF.');data=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));type='image/jpeg';}
   else if(f==='xlsx'){data=zaagExport.createXlsx(result,state.project,state.rows);type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';}else if(f==='pdf'){data=createZaagPdf(result,state.project);type='application/pdf';}else{data=zaagExport.createCsv(result,state.project);type='text/csv;charset=utf-8';}
-  if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data],{type}));$('export-link').href=exportUrl;$('export-link').download=fileName(f);$('export-link').textContent='Download '+fileName(f);$('export-open').href=exportUrl;$('export-open').hidden=androidApp||!(f==='jpg'||f==='pdf');if(androidApp)$('export-link').onclick=e=>{e.preventDefault();downloadFile(exportUrl,f);};$('export-ready').hidden=false;$('export-error').hidden=true;downloadFile(exportUrl,f);
+  if(exportUrl)URL.revokeObjectURL(exportUrl);exportUrl=URL.createObjectURL(new Blob([data],{type}));$('export-link').href=exportUrl;$('export-link').download=fileName(f);$('export-link').textContent='Download '+fileName(f);$('export-open').href=exportUrl;$('export-open').hidden=!(f==='jpg'||f==='pdf');$('export-ready').hidden=false;$('export-error').hidden=true;downloadFile(exportUrl,f);
  }catch(e){$('export-ready').hidden=true;$('export-error').hidden=false;$('export-error').textContent=e.message||'Download mislukt. Probeer een ander formaat.';}
 });
 let pdfUrl=null;
-function preparePdf(){if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=URL.createObjectURL(new Blob([createZaagPdf(result,state.project)],{type:'application/pdf'}));$('open-pdf').href=pdfUrl;$('open-pdf').hidden=androidApp;}
+function preparePdf(){if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=URL.createObjectURL(new Blob([createZaagPdf(result,state.project)],{type:'application/pdf'}));$('open-pdf').href=pdfUrl;$('open-pdf').hidden=false;}
 $('print').onclick=()=>{if(!result||!result.pieces)return;preparePdf();$('print-dialog').showModal();};
 $('close-print').onclick=()=>$('print-dialog').close();
 $('download-pdf').onclick=()=>downloadFile(pdfUrl,'pdf');
-$('native-print').onclick=()=>{$('print-dialog').close();$('print-meta').textContent=(state.project?'Project: '+state.project+' · ':'')+'Handelslengte: '+mm(result.stock)+' · Zaagsnede: '+mm(result.kerf)+' · L/R = linker- en rechterhoek';const before=document.title;document.title='Zaagplan'+(state.project?' - '+state.project:'');if(androidApp)window.AndroidZaag.printPage();else window.print();document.title=before;};
+$('native-print').onclick=()=>{$('print-dialog').close();$('print-meta').textContent=(state.project?'Project: '+state.project+' · ':'')+'Handelslengte: '+mm(result.stock)+' · Zaagsnede: '+mm(result.kerf)+' · L/R = linker- en rechterhoek';const before=document.title;document.title='Zaagplan'+(state.project?' - '+state.project:'');window.print();document.title=before;};
 applyState();

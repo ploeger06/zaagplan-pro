@@ -7,7 +7,7 @@ app.whenReady().then(()=>{
  win.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('file://'))e.preventDefault();});
  win.webContents.setWindowOpenHandler(({url})=>{
    if(url.startsWith('blob:'))return {action:'allow',overrideBrowserWindowOptions:{webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}}};
-   if(url==='https://github.com/ploeger06/zaagplan-pro/releases/latest')shell.openExternal(url);
+   if(['https://github.com/ploeger06/zaagplan-pro/releases/latest','https://github.com/ploeger06/zaagplan-pro/releases/latest/download/Zaagplan-Pro-Windows.exe'].includes(url))shell.openExternal(url);
    return {action:'deny'};
  });
  win.loadFile(path.join(__dirname,'app-ui','index.html'),{query:{app:'windows'}});

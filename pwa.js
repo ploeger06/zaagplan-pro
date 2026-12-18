@@ -7,7 +7,7 @@
   const status = document.getElementById('offline-status');
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const android = /Android/i.test(navigator.userAgent);
-  if(nativePlatform==='windows'||nativePlatform==='android'){
+  if(nativePlatform==='windows'){
     button.hidden=true;status.hidden=false;status.textContent='Zelfstandige app · Offline';
     return;
   }
