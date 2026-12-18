@@ -1,5 +1,5 @@
 /* All application data stays in browser storage. Only the public app shell is cached. */
-const VERSION = '2026-12-18-windows6';
+const VERSION = '2026-12-18-windows7';
 const BASE = new URL('./', self.registration.scope);
 const PREFIX = 'zaagplan-pro:' + BASE.pathname + ':';
 const CACHE = PREFIX + VERSION;
