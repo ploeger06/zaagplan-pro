@@ -1,4 +1,5 @@
 (() => {
+  const nativePlatform=new URLSearchParams(location.search).get('app');
   const button = document.getElementById('install-app');
   const dialog = document.getElementById('install-dialog');
   const native = document.getElementById('install-native');
@@ -6,6 +7,10 @@
   const status = document.getElementById('offline-status');
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const android = /Android/i.test(navigator.userAgent);
+  if(nativePlatform==='windows'||nativePlatform==='android'){
+    button.hidden=true;status.hidden=false;status.textContent='Zelfstandige app · Offline';
+    return;
+  }
   let installPrompt = null;
   let offlineReady = false;
   function standalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
@@ -16,10 +21,7 @@
   function renderInstall() {
     button.hidden = standalone();
     native.hidden = !installPrompt;
-    if (installPrompt) instructions.textContent = 'Installeer Zaagplan Pro als zelfstandige app, met een eigen icoon. Je hoeft geen appstore te gebruiken.';
-    else if (ios) instructions.textContent = 'Open deze pagina in Safari. Tik op Delen, kies Zet op beginscherm, zet Open als webapp aan en tik op Voeg toe.';
-    else if (android) instructions.textContent = 'Open deze pagina in Chrome. Tik op de drie puntjes en kies App installeren of Toevoegen aan startscherm.';
-    else instructions.textContent = 'Open de pagina in Chrome of Edge. Kies App installeren in de adresbalk of via het browsermenu.';
+    instructions.textContent = installPrompt ? 'Klik op Installeren of volg de stappen voor jouw apparaat.' : 'Kies hieronder de stappen voor jouw apparaat. Je hebt geen appstore nodig.';
   }
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt=event;renderInstall(); });
   window.addEventListener('appinstalled', () => { installPrompt=null;renderInstall();if(dialog.open)dialog.close(); });

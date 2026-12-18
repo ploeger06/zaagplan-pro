@@ -1,9 +1,9 @@
 /* All application data stays in browser storage. Only the public app shell is cached. */
-const VERSION = '2026-12-18-pwa1';
+const VERSION = '2026-12-18-stock-apps5';
 const BASE = new URL('./', self.registration.scope);
 const PREFIX = 'zaagplan-pro:' + BASE.pathname + ':';
 const CACHE = PREFIX + VERSION;
-const assets = ['./', 'style.css', 'calc.js', 'pdf.js', 'export.js', 'app.js', 'pwa.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png', 'favicon.png'];
+const assets = ['./', 'style.css', 'calc.js', 'geometry.js', 'pdf.js', 'export.js', 'app.js', 'pwa.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'apple-touch-icon.png', 'favicon.png'];
 const shell = new URL('./', BASE).href;
 const urls = new Set(assets.map(path => new URL(path, BASE).href));
 

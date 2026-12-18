@@ -1,10 +1,12 @@
 (function(root){
+const geo=typeof module!=='undefined'?require('./geometry.js'):root.zaagGeometry;
 function createZaagPdf(r,project){
  const fmt=n=>new Intl.NumberFormat('nl-NL',{maximumFractionDigits:2}).format(n);
  const esc=s=>Array.from(String(s).normalize('NFC')).map(c=>{const code=c.charCodeAt(0);if(c==='('||c===')'||c==='\\')return '\\'+c;if(code>=32&&code<=126)return c;if(code>=160&&code<=255)return '\\'+code.toString(8).padStart(3,'0');return '?';}).join('');
  const pages=[];let stream='',y=0;
  const text=(x,pos,s,size=10,bold=false,color='0.14 0.21 0.25')=>{stream+=color+' rg BT /'+(bold?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x+' '+pos+' Tm ('+esc(s)+') Tj ET\n';};
  const rect=(x,pos,w,h,c)=>{if(w>0)stream+=c+' rg '+x.toFixed(3)+' '+pos.toFixed(3)+' '+w.toFixed(3)+' '+h.toFixed(3)+' re f\n';};
+ const polygon=(x,pos,h,c,pts)=>{const points=pts.map(([dx,dy])=>[(x+dx).toFixed(3),(pos+h-dy).toFixed(3)]);stream+=c+' rg '+points[0].join(' ')+' m '+points.slice(1).map(p=>p.join(' ')+' l').join(' ')+' h f\n';};
  function finish(){text(42,27,'Zaagplan Pro  |  Alle lengtes in mm  |  Pagina '+(pages.length+1),9,false,'0.30 0.39 0.43');pages.push(stream);stream='';}
  function newPage(){if(stream)finish();rect(0,787,595,55,'0.06 0.18 0.22');text(42,808,'ZAAGPLAN PRO',20,true,'1 1 1');y=762;}
  function ensure(n){if(y-n<48)newPage();}
@@ -13,24 +15,29 @@ function createZaagPdf(r,project){
  const wrapped=(s,size=10,bold=false)=>wrap(s,size>=13?66:92).forEach(t=>line(t,size,bold));
  newPage();
  if(project)wrapped('Project: '+project,14,true);
- line('Handelslengte: '+fmt(r.stock)+' mm   |   Zaagsnede: '+fmt(r.kerf)+' mm',11);
- line('Bestellen: '+r.bars+' lengtes   |   Benutting: '+fmt(r.util)+'%   |   Stuks: '+r.pieces,12,true);
- wrapped('Netto: '+fmt(r.net)+' mm   |   Rest: '+fmt(r.waste)+' mm   |   Zaagverlies: '+fmt(r.loss)+' mm');
- wrapped('L/R = linker- en rechterhoek. 90° = recht. Hoeken zijn instructies; verstektoeslag zelf opnemen in de grootste lengte.');
+ line('Handelslengte nieuw: '+fmt(r.stock)+' mm   |   Zaagsnede: '+fmt(r.kerf)+' mm',11);
+ line('Bestellen: '+r.buyBars+' lengtes   |   Uit voorraad: '+r.fromStock+'   |   Benutting: '+fmt(r.util)+'%   |   Stuks: '+r.planned+'/'+r.pieces,12,true);
+ if(r.unplacedCount)wrapped('LET OP: '+r.unplacedCount+' stukken niet ingepland. Controleer beschikbare lengtes.',11,true);
+ wrapped('Som stuklengtes: '+fmt(r.net)+' mm   |   Rest: '+fmt(r.waste)+' mm   |   Zaagverlies: '+fmt(r.loss)+' mm');
+ wrapped('Verstekbesparing: '+fmt(r.saved)+' mm | '+r.shared+' gedeelde schuine sneden.');
+ wrapped('L/R = linker- en rechterhoek. 90° = recht. Omdraaien = om de lengteas. Grootste stuklengte; controleer trim- en opspantoeslagen.');
  y-=9;line('BESTELLIJST',13,true);
- for(const g of r.profiles)wrapped(g.profile+'  |  '+g.bars+' lengtes  |  '+g.pieces+' stuks  |  Benut '+fmt(g.util)+'%');
+ for(const g of r.profiles)wrapped(g.profile+'  |  '+g.fromStock+' uit voorraad  |  '+g.buyBars+' bestellen  |  '+g.pieces+' stuks  |  Benut '+fmt(g.util)+'%');
+ if(r.totalInventory){y-=10;line('VOORRAADVERBRUIK',13,true);for(const v of r.inventory)wrapped(v.profile+' | '+fmt(v.length)+' mm | '+v.available+' beschikbaar | '+v.used+' gebruikt | '+v.unused+' over');}
  y-=10;line('VISUEEL ZAAGPLAN',13,true);
  for(const g of r.profiles){
-  ensure(85);wrapped(g.profile+' - '+g.bars+' lengtes',12,true);
+  ensure(85);wrapped(g.profile+' - '+g.fromStock+' voorraad, '+g.buyBars+' nieuw',12,true);
   for(const p of g.patterns){
-   const counts=new Map();for(const c of p.cuts){const key=fmt(c.length)+' mm (L '+fmt(c.left)+'° / R '+fmt(c.right)+'°)';counts.set(key,(counts.get(key)||0)+1);}
-   const label=p.count+'x patroon | rest per koker '+fmt(p.remaining)+' mm | zaagverlies '+fmt(p.cuts.length*r.kerf)+' mm';
-   ensure(60);wrapped(label,10,true);ensure(30);let x=42;
-   for(const [i,c] of p.cuts.entries()){const w=c.length/r.stock*511;rect(x,y-14,w,17,i%2?'0.12 0.48 0.45':'0.07 0.55 0.47');if(w>=36)text(x+3,y-9,fmt(c.length),8,false,'1 1 1');x+=w;const k=r.kerf/r.stock*511;rect(x,y-14,k,17,'0.94 0.66 0.28');x+=k;}
-   rect(x,y-14,p.remaining/r.stock*511,17,'0.85 0.89 0.90');y-=24;
-   for(const [cut,n] of counts)wrapped(n+' x '+cut);
+   const label=p.count+'x '+(p.source==='inventory'?'voorraad':'nieuw')+' '+fmt(p.capacity)+' mm | rest '+fmt(p.remaining)+' mm | zaagverlies '+fmt(p.loss)+' mm | bespaard '+fmt(p.saved)+' mm';
+   ensure(60);wrapped(label,10,true);ensure(30);
+   const shapes=geo.stockShapes(p,p.capacity,511,17);
+   rect(42,y-14,511,17,'0.96 0.97 0.97');rect(42+shapes.restStart,y-14,511-shapes.restStart,17,'0.85 0.89 0.90');
+   for(const s of shapes.shapes){polygon(42,y-14,17,s.index%2?'0.12 0.48 0.45':'0.07 0.55 0.47',s.points);const c=s.cut,w=c.length/p.capacity*511;if(w>=48){const label=fmt(c.length)+(c.flipped?' *':'');text(42+s.center-label.length*2.15,y-9,label,8,false,'1 1 1');}}
+   for(const s of shapes.seams)if(s.width>1e-8)polygon(42,y-14,17,'0.94 0.66 0.28',s.points);
+   y-=24;
+   for(const [i,c] of p.cuts.entries())wrapped((i+1)+'. '+fmt(c.length)+' mm (L '+fmt(c.left)+'° / R '+fmt(c.right)+'°)'+(c.flipped?' * Omgedraaid':''));
    y-=6;
-  }y-=8;
+  }for(const c of g.unplaced)wrapped("NIET INGEPLAND: "+c.qty+" x "+fmt(c.length)+" mm (L "+fmt(c.left)+"° / R "+fmt(c.right)+"°)",10,true);y-=8;
  }
  finish();
  const objs=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];

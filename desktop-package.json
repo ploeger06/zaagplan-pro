@@ -1,0 +1,10 @@
+{
+  "name":"zaagplan-pro","productName":"Zaagplan Pro","version":"1.0.0",
+  "description":"Offline zaagcalculator","author":"Zaagplan Pro","main":"desktop.cjs","private":true,
+  "build":{
+    "appId":"nl.zaagplanpro.desktop","directories":{"output":"release"},
+    "files":["desktop.cjs","desktop-preload.cjs","app-ui/**/*"],
+    "win":{"target":"nsis","icon":"app-ui/icon-512.png","artifactName":"Zaagplan-Pro-Windows.exe"},
+    "nsis":{"oneClick":false,"perMachine":false,"allowToChangeInstallationDirectory":true,"createDesktopShortcut":true,"createStartMenuShortcut":true}
+  }
+}
