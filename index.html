@@ -1,65 +1,520 @@
 <!DOCTYPE html>
 <html lang="nl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zaagplan Pro — Koker- en zaagcalculator</title>
-<meta name="description" content="Bereken je benodigde handelslengtes en maak een efficiënt zaagplan per kokermaat.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zaagplan Pro — Professionele 1D Zaag- &amp; Verstekcalculator</title>
+<meta name="description" content="Professionele 1D-zaagoptimalisatie met verstekberekening, eigen voorraad, gewichts- en kostencalculatie voor staal, RVS 304/316 en aluminium.">
 <link rel="stylesheet" href="style.css">
 <meta name="application-name" content="Zaagplan Pro">
-<meta name="theme-color" content="#102d38">
+<meta name="theme-color" content="#0f2832">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Zaagplan Pro">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="favicon.png">
-<script src="calc.js" defer></script><script src="geometry.js" defer></script><script src="pdf.js" defer></script><script src="export.js" defer></script><script src="app.js" defer></script><script src="pwa.js" defer></script>
+<script src="calc.js" defer></script>
+<script src="geometry.js" defer></script>
+<script src="pdf.js" defer></script>
+<script src="export.js" defer></script>
+<script src="app.js" defer></script>
+<script src="pwa.js" defer></script>
 </head>
 <body>
-<header class="topbar"><div class="top-inner"><a class="brand" href="#" aria-label="Zaagplan Pro start"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span><span>zaagplan<span class="brand-pro"> PRO</span></span></a><span id="save-status" class="save-status">Lokaal opgeslagen</span><button class="ghost top-print" id="print">Afdrukken / PDF</button><button class="ghost" id="reset">Opnieuw</button></div></header>
+<header class="topbar">
+  <div class="top-inner">
+    <a class="brand" href="#" aria-label="Zaagplan Pro start">
+      <span class="brandmark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>zaagplan<span class="brand-pro"> PRO</span></span>
+    </a>
+    <div class="project-bar" aria-label="Projectbeheer">
+      <select id="project-select" aria-label="Opgeslagen projecten"></select>
+      <button type="button" class="ghost compact-btn" id="project-save-as" title="Project opslaan als kopie">Opslaan als</button>
+      <button type="button" class="ghost compact-btn" id="project-backup" title="Project exporteren of importeren (JSON)">Backup</button>
+    </div>
+    <div class="top-actions">
+      <span id="save-status" class="save-status">Opgeslagen</span>
+      <button type="button" class="ghost compact-btn" id="theme-toggle" title="Wissel tussen licht en donker werkthema" aria-label="Thema wisselen">☾ Donker</button>
+      <button type="button" class="ghost compact-btn top-print" id="print">Afdrukken / PDF</button>
+      <button type="button" class="ghost compact-btn" id="reset">Nieuwe lijst</button>
+    </div>
+  </div>
+</header>
+
 <main>
-<section class="hero"><div><div class="kicker">WERKVOORBEREIDING</div><h1>Koker &amp; zaagcalculator</h1><p>Voer je zaaglijst in en bereken hoeveel materiaal je nodig hebt.</p><div id="print-meta" class="print-meta"></div></div><div class="actions"><button id="install-app" class="button secondary" hidden>App installeren</button><button id="copy" class="button secondary">Kopieer overzicht</button><button id="download" class="button primary">Download</button></div></section>
-<div class="layout">
-<aside class="inputs">
-<section class="panel setup">
-<div class="section-head"><div class="panel-icon">≡</div><div><h2>Materiaalinstellingen</h2><p>Alle lengtes in millimeters</p></div></div>
-<label for="stock">Handelslengte voor nieuw materiaal</label><div class="unit-input"><input type="number" id="stock" min="1" max="1000000" step="any" value="5880"><span>mm</span></div>
-<div class="presets" role="group" aria-label="Handelslengte presets"><button data-stock="3000">3000 mm</button><button data-stock="5880">5880 mm</button><button data-stock="6000">6000 mm</button></div>
-<label for="kerf">Zaagsnede</label><div class="unit-input"><input type="number" id="kerf" min="0" max="10000" step="any" value="0"><span>mm</span></div>
-<div class="presets" role="group" aria-label="Zaagsnede presets"><button data-kerf="0">0 mm · Laser</button><button data-kerf="2">2 mm · Lintzaag</button><button data-kerf="3">3 mm · Afkortzaag</button></div>
-<label class="flip-control"><input type="checkbox" id="allow-flip" checked> Zaagstukken automatisch omdraaien</label><p class="hint">Passende verstekken delen een zaagsnede. Bij schuine sneden telt de zaagbreedte in de lengterichting mee.</p>
-</section>
-<section class="panel inventory">
-<div class="section-head"><div class="panel-icon">▥</div><div><h2>Eigen voorraad</h2><p>Lengtes die je al hebt liggen</p></div><span class="counter" id="inventory-count">0 lengtes</span></div>
-<label class="flip-control"><input type="checkbox" id="use-inventory" checked> Voorraad meenemen in het zaagplan</label>
-<div id="inventory-fields"><div class="column-labels"><span>Profiel / kokermaat</span><span>Lengte (mm)</span><span>Aantal</span><span></span></div><div id="inventory-rows"></div><button class="add" id="add-inventory">＋ Voorraadlengte toevoegen</button></div>
-<p class="hint">Vul de bruikbare lengte in, zonder beschadigde of reeds schuin afgezaagde uiteinden. Voorraad wordt eerst gebruikt; de lijst blijft bewaard op dit apparaat.</p>
-</section>
-<section class="panel cuts">
-<div class="section-head"><div class="panel-icon">▤</div><div><h2>Zaaglijst</h2><p>Voeg alle benodigde onderdelen toe</p></div><span class="counter" id="row-count">1 regel</span></div>
-<div class="project-field"><label for="project">Projectnaam <span>(optioneel)</span></label><input id="project" placeholder="Bijv. Machineframe" maxlength="100"></div>
-<div class="column-labels"><span>Profiel / kokermaat</span><span>Lengte (mm)</span><span>Aantal</span><span></span></div>
-<div id="rows"></div>
-<button class="add" id="add">＋ Zaagstuk toevoegen</button>
-<p class="hint">90° is recht. Vul de grootste lengte van het stuk in. De zaaghoogte komt automatisch uit de tweede kokermaat; pas die aan als je over de andere kant zaagt.</p>
-</section>
-</aside>
-<div class="results">
-<div id="error" class="error" role="alert" hidden></div><section id="inventory-status" class="inventory-status" hidden aria-live="polite"></section><div id="unplaced" class="error" hidden></div>
-<div class="results-head"><h2>Resultaat</h2><div class="live"><span></span> Live berekening</div></div>
-<section class="metrics" aria-label="Samenvatting">
-<div class="metric featured"><span class="metric-label">Te bestellen</span><div class="metric-num"><strong id="bars">–</strong> <span>lengtes</span></div><p id="stock-summary">à 5880 mm</p></div>
-<div class="metric"><span class="metric-label">Materiaalbenutting</span><div class="metric-num"><strong id="util">–</strong></div><div class="meter"><div id="util-meter"></div></div><p id="used-summary">–</p></div>
-<div class="metric"><span class="metric-label">Restmateriaal</span><div class="metric-num"><strong id="waste">–</strong> <span>mm</span></div><p id="waste-summary">Excl. zaagverlies</p></div>
-</section>
-<section class="panel summary"><div class="section-head"><div><h2>Bestellijst per profiel</h2><p id="order-sub">Overzicht benodigde handelslengtes</p></div></div><div class="table-wrap"><table><thead><tr><th>Profiel</th><th>Stuks</th><th>Voorraad</th><th>Bestellen</th><th>Benut</th></tr></thead><tbody id="order"></tbody></table></div><div class="totals"><div><span>Som stuklengtes</span><strong id="net">–</strong></div><div><span>Zaagverlies</span><strong id="loss">–</strong></div><div><span>Zaagstukken</span><strong id="pieces">–</strong></div></div><div id="nest-info" class="single-insight" hidden></div><div id="single-insight" class="single-insight" hidden></div></section>
-<section id="inventory-result" class="panel inventory-result" hidden><div class="section-head"><div><h2>Voorraadverbruik</h2><p id="inventory-sub"></p></div></div><div class="table-wrap"><table><thead><tr><th>Profiel</th><th>Lengte</th><th>In bezit</th><th>Gebruikt</th><th>Over</th></tr></thead><tbody id="inventory-table"></tbody></table></div><p class="hint">Over = volledige lengtes die niet zijn aangebroken. Nieuwe reststukken staan in het zaagplan.</p></section>
-<section class="panel plan"><div class="section-head"><div><h2>Visueel zaagplan</h2><p id="plan-sub">Indeling per handelslengte</p></div></div><div class="legend"><span><i class="swatch piece"></i> Zaagstuk</span><span><i class="swatch kerf"></i> Zaagsnede</span><span><i class="swatch rest"></i> Reststuk</span></div><div id="plans"></div><p class="hint shape-note">Schuine sneden zijn vergroot voor de leesbaarheid. ↻ = stuk om de lengteas omdraaien. Controleer het zaagvlak en houd rekening met eventuele opspan- en trimtoeslagen.</p></section>
-</div>
-</div>
-<footer>Zaagplan Pro · 1D zaagoptimalisatie · Alle maten in mm <span id="offline-status" class="offline-status" hidden></span></footer>
+  <section class="hero">
+    <div class="hero-copy">
+      <div class="kicker">WERKVOORBEREIDING METAAL · 1D OPTIMALISATIE</div>
+      <h1>Zaagplan &amp; Materiaalcalculatie</h1>
+      <p>Minimale afvaloptimalisatie voor <strong>staal</strong>, <strong>RVS 304/316</strong> en <strong>aluminium</strong> met versteksharing, eigen voorraad, gewicht en aanslagmaten.</p>
+      <div id="print-meta" class="print-meta"></div>
+    </div>
+    <div class="actions">
+      <button type="button" id="install-app" class="button secondary" hidden>App installeren</button>
+      <button type="button" id="copy" class="button secondary">Kopieer overzicht</button>
+      <button type="button" id="download" class="button primary">↓ Download</button>
+    </div>
+  </section>
+
+  <div class="layout">
+    <aside class="inputs">
+      <div class="workspace-switch">
+        <div class="quick-summary-strip" id="quick-summary-strip">
+          <button type="button" class="summary-pill" id="pill-material" title="Klik om materiaal en zaaginstellingen te openen">
+            <span class="dot"></span>
+            <span id="quick-mat-text">Staal · 6000 mm · Kerf 2 mm</span>
+          </button>
+        </div>
+        <div class="side-tabs" role="tablist" aria-label="Werkruimte panelen">
+          <button type="button" role="tab" id="side-tab-cuts" aria-selected="true" class="active">Zaaglijst <span class="tab-badge" id="tab-badge-cuts">1</span></button>
+          <button type="button" role="tab" id="side-tab-setup" aria-selected="false">Materiaal</button>
+          <button type="button" role="tab" id="side-tab-inventory" aria-selected="false">Voorraad <span class="tab-badge" id="tab-badge-inv">0</span></button>
+          <button type="button" role="tab" id="side-tab-all" aria-selected="false" title="Alle invoerpanelen tegelijk tonen">Alles</button>
+        </div>
+      </div>
+
+      <section class="panel cuts" id="panel-cuts">
+        <div class="section-head">
+          <div class="panel-icon">▤</div>
+          <div>
+            <h2>Zaaglijst</h2>
+            <p>Onderdelen, profielen en hoeken invoeren</p>
+          </div>
+          <span class="counter" id="row-count">1 regel</span>
+        </div>
+
+        <div class="project-field">
+          <label for="project">Projectnaam <span>(optioneel)</span></label>
+          <input id="project" placeholder="Bijv. Machineframe of Constructie" maxlength="100">
+        </div>
+
+        <div class="cut-toolbar">
+          <button type="button" class="tool-btn" id="open-frame-calc">⊞ Kader / Frame</button>
+          <button type="button" class="tool-btn" id="open-bulk-paste">⎘ Plak lijst</button>
+          <button type="button" class="tool-btn" id="toggle-diagrams">◫ Tekeningen</button>
+        </div>
+
+        <div class="column-labels"><span>Profiel / maat</span><span>Lengte (mm)</span><span>Aantal</span><span></span></div>
+        <div id="rows"></div>
+        <button type="button" class="add" id="add">＋ Zaagstuk toevoegen</button>
+        <p class="hint">90° is haaks. Vul de grootste buitenlengte in. De zaaghoogte wordt automatisch uit de profielmaat gehaald (bijv. 40x40x3 → 40 mm).</p>
+      </section>
+
+      <section class="panel setup" id="panel-setup">
+        <div class="section-head">
+          <div class="panel-icon">≡</div>
+          <div>
+            <h2>Materiaal &amp; Zaaginstellingen</h2>
+            <p>Alle lengtes in millimeters</p>
+          </div>
+        </div>
+
+        <label for="material-type">Standaard materiaalsoort</label>
+        <div class="material-row">
+          <select id="material-type" aria-label="Standaard materiaalsoort">
+            <option value="steel">Staal (S235/S355 · 7,85 kg/dm³)</option>
+            <option value="stainless304">RVS 304 (1.4301 · 7,90 kg/dm³)</option>
+            <option value="stainless316">RVS 316 (1.4404 · 7,98 kg/dm³)</option>
+            <option value="aluminum">Aluminium (EN AW-6060 · 2,70 kg/dm³)</option>
+            <option value="custom">Aangepast metaal</option>
+          </select>
+          <button type="button" class="secondary-mini" id="apply-material-defaults" title="Vul standaard zaagsnede en handelslengte voor dit materiaal in">Pas toe</button>
+        </div>
+
+        <label for="stock">Standaard handelslengte (nieuw materiaal)</label>
+        <div class="unit-input">
+          <input type="number" id="stock" min="1" max="1000000" step="any" value="6000">
+          <span>mm</span>
+        </div>
+        <div class="presets" role="group" aria-label="Handelslengte presets">
+          <button type="button" data-stock="3000">3000 mm</button>
+          <button type="button" data-stock="5880">5880 mm</button>
+          <button type="button" data-stock="6000">6000 mm</button>
+        </div>
+
+        <label for="extra-stocks">Extra bestellengtes <span>(optioneel, bijv. 3000, 4000)</span></label>
+        <input type="text" id="extra-stocks" placeholder="Bijv. 3000, 4000 (leeg = alleen standaard)" maxlength="120">
+
+        <label for="kerf">Zaagsnede (zaagbladbreedte)</label>
+        <div class="unit-input">
+          <input type="number" id="kerf" min="0" max="10000" step="any" value="2">
+          <span>mm</span>
+        </div>
+        <div class="presets" role="group" aria-label="Zaagsnede presets">
+          <button type="button" data-kerf="0">0 mm · Laser</button>
+          <button type="button" data-kerf="1.5">1,5 mm · Dun lint</button>
+          <button type="button" data-kerf="2">2 mm · Lintzaag</button>
+          <button type="button" data-kerf="3">3 mm · Metaalcirkel</button>
+        </div>
+
+        <div class="check-group">
+          <label class="flip-control"><input type="checkbox" id="allow-flip" checked> Stukken om lengte-as omdraaien (↻)</label>
+          <label class="flip-control"><input type="checkbox" id="allow-end-flip" checked> Stukken kop-staart draaien in zaagvlak (⇄)</label>
+        </div>
+
+        <details class="advanced-calc">
+          <summary>Geavanceerde reken- &amp; kosteninstellingen</summary>
+          <div class="advanced-grid">
+            <label>Kop-trimtoeslag (mm)
+              <input type="number" id="trim-start" min="0" max="5000" step="any" value="0">
+            </label>
+            <label>Klem- / eindtoeslag (mm)
+              <input type="number" id="trim-end" min="0" max="5000" step="any" value="0">
+            </label>
+            <label>Herbruikbaar rest vanaf (mm)
+              <input type="number" id="min-reusable" min="0" max="100000" step="any" value="400">
+            </label>
+            <label>Dichtheid (kg/dm³)
+              <input type="number" id="density" min="0.05" max="30" step="0.01" value="7.85">
+            </label>
+            <label>Materiaalprijs (€ / meter)
+              <input type="number" id="price-meter" min="0" max="100000" step="0.01" value="0">
+            </label>
+            <label>Zaagkosten (€ / snede)
+              <input type="number" id="cut-cost" min="0" max="10000" step="0.01" value="0">
+            </label>
+          </div>
+          <p class="hint">Trim- en klemtoeslag gelden voor nieuwe handelslengtes. Reststukken vanaf de ingestelde grens worden als herbruikbare voorraad geteld.</p>
+        </details>
+
+        <p class="hint">Passende verstekken delen één zaagsnede. Bij schuine sneden rekent het model met de geprojecteerde zaagbreedte in de lengterichting.</p>
+      </section>
+
+      <section class="panel inventory" id="panel-inventory">
+        <div class="section-head">
+          <div class="panel-icon">▥</div>
+          <div>
+            <h2>Eigen voorraad</h2>
+            <p>Reststukken &amp; lengtes op voorraad</p>
+          </div>
+          <span class="counter" id="inventory-count">0 lengtes</span>
+        </div>
+        <label class="flip-control"><input type="checkbox" id="use-inventory" checked> Voorraad eerst gebruiken in het zaagplan</label>
+        <div id="inventory-fields">
+          <div class="column-labels"><span>Profiel / maat</span><span>Lengte (mm)</span><span>Aantal</span><span></span></div>
+          <div id="inventory-rows"></div>
+          <button type="button" class="add" id="add-inventory">＋ Voorraadlengte toevoegen</button>
+        </div>
+        <p class="hint">Vul de bruikbare lengte in (zonder beschadigde koppen). Voorraad wordt op dit apparaat bewaard.</p>
+      </section>
+    </aside>
+
+    <div class="results">
+      <div id="error" class="error" role="alert" hidden></div>
+      <section id="inventory-status" class="inventory-status" hidden aria-live="polite"></section>
+      <div id="unplaced" class="error" hidden></div>
+
+      <div class="results-head">
+        <h2>Resultaat &amp; Calculatie</h2>
+        <div class="live"><span></span> Live geoptimaliseerd</div>
+      </div>
+
+      <section class="metrics" aria-label="Samenvatting">
+        <div class="metric featured">
+          <span class="metric-label">Te bestellen</span>
+          <div class="metric-num"><strong id="bars">–</strong> <span>lengtes</span></div>
+          <p id="stock-summary">à 6000 mm</p>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Materiaalbenutting</span>
+          <div class="metric-num"><strong id="util">–</strong></div>
+          <div class="meter"><div id="util-meter"></div></div>
+          <p id="used-summary">–</p>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Restmateriaal</span>
+          <div class="metric-num"><strong id="waste">–</strong> <span>mm</span></div>
+          <p id="waste-summary">Excl. zaagverlies</p>
+        </div>
+        <div class="metric">
+          <span class="metric-label" id="cost-weight-label">Gewicht &amp; Kosten</span>
+          <div class="metric-num"><strong id="weight-total">–</strong> <span id="weight-unit">kg</span></div>
+          <p id="cost-summary">Vul profielmaat / prijs in</p>
+        </div>
+      </section>
+
+      <section class="panel summary">
+        <div class="section-head">
+          <div>
+            <h2>Bestellijst &amp; Calculatie per profiel</h2>
+            <p id="order-sub">Overzicht benodigde handelslengtes en materiaalkosten</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Profiel</th>
+                <th>Stuks</th>
+                <th>Voorraad</th>
+                <th>Bestellen</th>
+                <th>Benut</th>
+                <th>Gewicht</th>
+                <th>Kosten</th>
+                <th class="no-print">Opties</th>
+              </tr>
+            </thead>
+            <tbody id="order"></tbody>
+          </table>
+        </div>
+        <div class="totals">
+          <div><span>Som stuklengtes</span><strong id="net">–</strong></div>
+          <div><span>Zaagverlies &amp; trim</span><strong id="loss">–</strong></div>
+          <div><span>Zaagsneden</span><strong id="cuts-total">–</strong></div>
+          <div><span>Coating-oppervlak</span><strong id="surface-area">–</strong></div>
+        </div>
+        <div id="nest-info" class="single-insight" hidden></div>
+        <div id="single-insight" class="single-insight" hidden></div>
+        <div id="reusable-box" class="reusable-box" hidden>
+          <div>
+            <strong>Herbruikbare reststukken</strong>
+            <p id="reusable-text"></p>
+          </div>
+          <button type="button" class="button secondary" id="save-offcuts">＋ Naar eigen voorraad</button>
+        </div>
+      </section>
+
+      <section id="inventory-result" class="panel inventory-result" hidden>
+        <div class="section-head">
+          <div>
+            <h2>Voorraadverbruik</h2>
+            <p id="inventory-sub"></p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Profiel</th><th>Lengte</th><th>In bezit</th><th>Gebruikt</th><th>Over</th></tr>
+            </thead>
+            <tbody id="inventory-table"></tbody>
+          </table>
+        </div>
+        <p class="hint">Over = volledige on-aangebroken lengtes. Nieuwe reststukken staan in het zaagplan.</p>
+      </section>
+
+      <section class="panel plan">
+        <div class="section-head plan-head">
+          <div>
+            <h2>Zaagplan &amp; Werkplaatslijst</h2>
+            <p id="plan-sub">Indeling per beschikbare lengte</p>
+          </div>
+          <div class="view-tabs" role="tablist" aria-label="Weergave zaagplan">
+            <button type="button" role="tab" id="tab-visual" aria-selected="true" class="active">Visueel plan</button>
+            <button type="button" role="tab" id="tab-shopfloor" aria-selected="false">Werkplaats / Aanslagmaten</button>
+          </div>
+        </div>
+        <div class="legend" id="plan-legend">
+          <span><i class="swatch piece"></i> Zaagstuk</span>
+          <span><i class="swatch kerf"></i> Zaagsnede</span>
+          <span><i class="swatch trim"></i> Trimtoeslag</span>
+          <span><i class="swatch reusable"></i> Herbruikbaar rest</span>
+          <span><i class="swatch rest"></i> Schroot</span>
+        </div>
+        <div id="plans"></div>
+        <p class="hint shape-note">Schuine sneden zijn verhoudingsgetrouw getekend. ↻ = om lengte-as gedraaid · ⇄ = kop-staart gedraaid in het zaagvlak. Controleer altijd het zaagvlak en klemruimte.</p>
+      </section>
+    </div>
+  </div>
 </main>
-<dialog id="install-dialog" aria-labelledby="install-title"><div class="dialog-head"><h2 id="install-title">Installeer Zaagplan Pro</h2><button class="remove" id="install-close" aria-label="Sluiten">×</button></div><div class="install-intro"><img src="icon-192.png" width="64" height="64" alt="Zaagplan Pro"><div><strong>Windows-app</strong><p>Windows 64-bit · Werkt offline</p></div></div><div hidden><p id="install-instructions"></p><button id="install-native" hidden>Installeren</button></div><div class="install-devices"><div class="native-downloads"><a class="button primary" href="https://github.com/ploeger06/zaagplan-pro/releases/latest/download/Zaagplan-Pro-Windows.exe" rel="noopener">↓ Download Windows EXE</a></div><p>Je downloadt automatisch de nieuwste versie van Zaagplan Pro.</p><ol><li>Download het EXE-bestand op je Windows-laptop.</li><li>Open Zaagplan-Pro-Windows.exe en volg de installatie.</li><li>Start de app via het bureaublad of het Startmenu.</li></ol><p>Op je telefoon of tablet kun je gewoon de website gebruiken.</p><p class="hint">Het installatiebestand is niet digitaal ondertekend met een commercieel certificaat. Controleer de herkomst bij een waarschuwing van Windows.</p><p><a href="https://github.com/ploeger06/zaagplan-pro/releases/latest" target="_blank" rel="noopener">Bekijk de nieuwste versie</a></p></div></dialog>
-<dialog id="export-dialog" aria-labelledby="export-title"><div class="dialog-head"><h2 id="export-title">Download zaaglijst</h2><button class="remove" id="close-export" aria-label="Sluiten">×</button></div><p>Kies een bestandsformaat.</p><div class="export-formats"><button data-format="xlsx"><strong>Excel</strong><span>Bewerkbare spreadsheet</span><em>.xlsx</em></button><button data-format="pdf"><strong>PDF</strong><span>Afdrukken en delen</span><em>.pdf</em></button><button data-format="jpg"><strong>Afbeelding</strong><span>Visueel zaagplan</span><em>.jpg</em></button><button data-format="csv"><strong>CSV</strong><span>Data importeren</span><em>.csv</em></button></div><div id="export-ready" class="export-ready" hidden><strong>Bestand klaar</strong><a id="export-link" class="pdf-link" download>Download bestand</a><a id="export-open" class="pdf-link" target="_blank" rel="noopener">Open bestand</a></div><p id="export-error" role="alert" class="error" hidden></p></dialog>
-<dialog id="print-dialog" aria-labelledby="print-title"><div class="dialog-head"><h2 id="print-title">Afdrukken of delen</h2><button id="close-print" class="remove" aria-label="Sluiten">×</button></div><p>Maak een PDF met de bestellijst, hoeken en het zaagplan. Op je telefoon kun je de PDF vanuit Bestanden of je browser afdrukken.</p><div class="dialog-actions"><button class="button primary" id="download-pdf">Download PDF</button><button class="button secondary" id="native-print">Afdrukken via browser</button></div><a id="open-pdf" target="_blank" rel="noopener" class="pdf-link">PDF openen in nieuw tabblad</a></dialog>
+
+<footer>
+  Zaagplan Pro · 1D zaagoptimalisatie &amp; metaalcalculatie · Alle maten in mm
+  <span id="offline-status" class="offline-status" hidden></span>
+</footer>
+
+<datalist id="profile-presets">
+  <option value="20x20x2">
+  <option value="25x25x2">
+  <option value="30x30x2">
+  <option value="30x30x3">
+  <option value="40x40x2">
+  <option value="40x40x3">
+  <option value="40x40x4">
+  <option value="50x50x3">
+  <option value="50x50x4">
+  <option value="60x40x3">
+  <option value="60x60x3">
+  <option value="80x40x3">
+  <option value="80x80x4">
+  <option value="100x50x4">
+  <option value="100x100x5">
+  <option value="Ø26.9x2">
+  <option value="Ø33.7x2.6">
+  <option value="Ø42.4x2.6">
+  <option value="Ø48.3x3.2">
+  <option value="Ø60.3x3.2">
+  <option value="30x5">
+  <option value="40x6">
+  <option value="50x8">
+  <option value="60x10">
+  <option value="IPE 100">
+  <option value="IPE 120">
+  <option value="IPE 140">
+  <option value="IPE 160">
+  <option value="HEA 120">
+  <option value="HEA 140">
+  <option value="HEA 160">
+  <option value="UNP 100">
+  <option value="UNP 120">
+</datalist>
+
+<dialog id="profile-dialog" aria-labelledby="profile-dialog-title">
+  <div class="dialog-head">
+    <h2 id="profile-dialog-title">Profielinstellingen</h2>
+    <button type="button" class="remove" id="close-profile-dialog" aria-label="Sluiten">×</button>
+  </div>
+  <p id="profile-dialog-name" class="dialog-subtitle"></p>
+  <div class="dialog-form">
+    <label>Materiaalsoort voor dit profiel
+      <select id="prof-material">
+        <option value="">Standaard van project gebruiken</option>
+        <option value="steel">Staal (S235/S355 · 7,85 kg/dm³)</option>
+        <option value="stainless304">RVS 304 (1.4301 · 7,90 kg/dm³)</option>
+        <option value="stainless316">RVS 316 (1.4404 · 7,98 kg/dm³)</option>
+        <option value="aluminum">Aluminium (EN AW-6060 · 2,70 kg/dm³)</option>
+      </select>
+    </label>
+    <label>Eigen handelslengte(s) (mm, bijv. 6000 of 3000, 6000)
+      <input type="text" id="prof-stocks" placeholder="Leeg = projectstandaard gebruiken">
+    </label>
+    <label>Prijs per meter (€/m)
+      <input type="number" id="prof-price" min="0" step="0.01" placeholder="Leeg = projectstandaard gebruiken">
+    </label>
+    <label>Eigen gewicht per meter (kg/m, optioneel)
+      <input type="number" id="prof-kgm" min="0" step="0.01" placeholder="Automatisch berekend uit profiel">
+    </label>
+  </div>
+  <div class="dialog-actions-row">
+    <button type="button" class="button secondary" id="clear-profile-dialog">Reset naar standaard</button>
+    <button type="button" class="button primary" id="save-profile-dialog">Opslaan</button>
+  </div>
+</dialog>
+
+<dialog id="frame-dialog" aria-labelledby="frame-dialog-title">
+  <div class="dialog-head">
+    <h2 id="frame-dialog-title">Kader / Frame-rekentool</h2>
+    <button type="button" class="remove" id="close-frame-dialog" aria-label="Sluiten">×</button>
+  </div>
+  <p>Bereken direct de 4 verstekstukken vanuit de buitenmaten van een rechthoekig frame.</p>
+  <div class="dialog-form">
+    <label>Profiel / kokermaat
+      <input type="text" id="frame-profile" list="profile-presets" value="40x40x3">
+    </label>
+    <div class="dialog-two">
+      <label>Buitenbreedte (mm)
+        <input type="number" id="frame-width" min="10" value="1200">
+      </label>
+      <label>Buitenhoogte (mm)
+        <input type="number" id="frame-height" min="10" value="800">
+      </label>
+    </div>
+    <div class="dialog-two">
+      <label>Verbinding
+        <select id="frame-joint">
+          <option value="miter45">45° verstek rondom (buitenmaten)</option>
+          <option value="butt_w">90° stomp (breedte loopt door)</option>
+          <option value="butt_h">90° stomp (hoogte loopt door)</option>
+        </select>
+      </label>
+      <label>Aantal frames
+        <input type="number" id="frame-qty" min="1" step="1" value="1">
+      </label>
+    </div>
+    <label>Kokerbreedte voor aftrek bij 90° stomp (mm, leeg = automatisch)
+      <input type="number" id="frame-profile-w" min="1" step="any" placeholder="Automatisch uit profiel">
+    </label>
+  </div>
+  <div id="frame-preview" class="single-insight"></div>
+  <div class="dialog-actions-row">
+    <button type="button" class="button primary" id="add-frame-rows">＋ Toevoegen aan zaaglijst</button>
+  </div>
+</dialog>
+
+<dialog id="bulk-dialog" aria-labelledby="bulk-dialog-title">
+  <div class="dialog-head">
+    <h2 id="bulk-dialog-title">Zaaglijst plakken (Excel / CSV)</h2>
+    <button type="button" class="remove" id="close-bulk-dialog" aria-label="Sluiten">×</button>
+  </div>
+  <p>Plak regels per rij. Kolommen gescheiden door puntkomma, tab of komma:<br><code>Profiel; Lengte; Aantal; Hoek L; Hoek R; Label</code></p>
+  <textarea id="bulk-input" rows="7" placeholder="40x40x3; 1250; 4; 45; 45; Ligger&#10;40x40x3; 800; 4; 90; 90; Staander"></textarea>
+  <p id="bulk-error" class="error" hidden></p>
+  <div class="dialog-actions-row">
+    <button type="button" class="button secondary" id="bulk-append">Toevoegen aan lijst</button>
+    <button type="button" class="button primary" id="bulk-replace">Lijst vervangen</button>
+  </div>
+</dialog>
+
+<dialog id="backup-dialog" aria-labelledby="backup-dialog-title">
+  <div class="dialog-head">
+    <h2 id="backup-dialog-title">Projecten &amp; Backup</h2>
+    <button type="button" class="remove" id="close-backup-dialog" aria-label="Sluiten">×</button>
+  </div>
+  <p>Exporteer al je projecten en voorraad als JSON-bestand of laad een eerdere backup terug.</p>
+  <div class="dialog-actions">
+    <button type="button" class="button primary" id="backup-export">↓ Exporteer alle projecten (.json)</button>
+    <label class="button secondary file-btn">↑ Importeer backup (.json)<input type="file" id="backup-import" accept=".json,application/json" hidden></label>
+    <button type="button" class="button danger-btn" id="project-delete">Huidig project verwijderen</button>
+  </div>
+  <p id="backup-status" class="hint"></p>
+</dialog>
+
+<dialog id="install-dialog" aria-labelledby="install-title">
+  <div class="dialog-head">
+    <h2 id="install-title">Installeer Zaagplan Pro</h2>
+    <button type="button" class="remove" id="install-close" aria-label="Sluiten">×</button>
+  </div>
+  <div class="install-intro">
+    <img src="icon-192.png" width="64" height="64" alt="Zaagplan Pro">
+    <div><strong>Windows-app</strong><p>Windows 64-bit · Werkt offline</p></div>
+  </div>
+  <div hidden><p id="install-instructions"></p><button type="button" id="install-native" hidden>Installeren</button></div>
+  <div class="install-devices">
+    <div class="native-downloads"><a class="button primary" href="https://github.com/ploeger06/zaagplan-pro/releases/latest/download/Zaagplan-Pro-Windows.exe" rel="noopener">↓ Download Windows EXE</a></div>
+    <p>Je downloadt automatisch de nieuwste versie van Zaagplan Pro.</p>
+    <ol>
+      <li>Download het EXE-bestand op je Windows-laptop.</li>
+      <li>Open Zaagplan-Pro-Windows.exe en volg de installatie.</li>
+      <li>Start de app via het bureaublad of het Startmenu.</li>
+    </ol>
+    <p>Op je telefoon of tablet kun je gewoon de website gebruiken.</p>
+    <p class="hint">Het installatiebestand is niet digitaal ondertekend met een commercieel certificaat. Controleer de herkomst bij een waarschuwing van Windows.</p>
+    <p><a href="https://github.com/ploeger06/zaagplan-pro/releases/latest" target="_blank" rel="noopener">Bekijk de nieuwste versie</a></p>
+  </div>
+</dialog>
+
+<dialog id="export-dialog" aria-labelledby="export-title">
+  <div class="dialog-head">
+    <h2 id="export-title">Download zaaglijst</h2>
+    <button type="button" class="remove" id="close-export" aria-label="Sluiten">×</button>
+  </div>
+  <p>Kies een bestandsformaat.</p>
+  <div class="export-formats">
+    <button type="button" data-format="xlsx"><strong>Excel</strong><span>Werkboek met calculatie</span><em>.xlsx</em></button>
+    <button type="button" data-format="pdf"><strong>PDF</strong><span>Afdrukken en werkbon</span><em>.pdf</em></button>
+    <button type="button" data-format="jpg"><strong>Afbeelding</strong><span>Visueel zaagplan</span><em>.jpg</em></button>
+    <button type="button" data-format="csv"><strong>CSV</strong><span>Data &amp; aanslagmaten</span><em>.csv</em></button>
+  </div>
+  <div id="export-ready" class="export-ready" hidden>
+    <strong>Bestand klaar</strong>
+    <a id="export-link" class="pdf-link" download>Download bestand</a>
+    <a id="export-open" class="pdf-link" target="_blank" rel="noopener">Open bestand</a>
+  </div>
+  <p id="export-error" role="alert" class="error" hidden></p>
+</dialog>
+
+<dialog id="print-dialog" aria-labelledby="print-title">
+  <div class="dialog-head">
+    <h2 id="print-title">Afdrukken of delen</h2>
+    <button type="button" id="close-print" class="remove" aria-label="Sluiten">×</button>
+  </div>
+  <p>Maak een PDF met de bestellijst, gewichts-/kostencalculatie, aanslagmaten en het visuele zaagplan.</p>
+  <div class="dialog-actions">
+    <button type="button" class="button primary" id="download-pdf">Download PDF</button>
+    <button type="button" class="button secondary" id="native-print">Afdrukken via browser</button>
+  </div>
+  <a id="open-pdf" target="_blank" rel="noopener" class="pdf-link">PDF openen in nieuw tabblad</a>
+</dialog>
+
 <div class="toast" id="toast" role="status" hidden></div>
-</body></html>
+</body>
+</html>
