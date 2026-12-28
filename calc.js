@@ -144,6 +144,7 @@
     const trimStart = Number(options.trimStart ?? 0);
     const trimEnd = Number(options.trimEnd ?? 0);
     const minReusableOffcut = Number(options.minReusableOffcut ?? 400);
+    const optimizeNesting = options.optimizeNesting !== false;
     const allowEndFlip = options.allowEndFlip !== false;
     const defaultMaterial = resolveMaterialId(options.material);
     const defaultDensity = Number.isFinite(Number(options.densityKgDm3)) && Number(options.densityKgDm3) > 0
@@ -887,122 +888,181 @@
         return shrinkBoughtBars(current);
       }
 
-      const ordered = [...g.items].sort((a, b) => b.length - a.length || a.left - b.left || a.right - b.right);
-      const candidates = [
-        pack(ordered, { preferSaving: true, preferOpen: true }),
-        pack(ordered, { preferSaving: false, preferOpen: false }),
-        pack(ordered, { preferSaving: true, preferOpen: false })
-      ];
+      // Non-optimized mode: retain input sequence and orientation, use one bar at a time,
+      // and leave separate kerfs for angled joints instead of nesting their outlines.
+      function packInOrder(items) {
+        const bins = [];
+        const unplaced = [];
+        const invPool = entries.flatMap(e =>
+          Array.from({ length: Math.min(e.available, items.length) }, () => blank(e.length, e)));
+        const primary = Number(pCfg.stockLengths?.[0] || stock);
+        const stockChoices = [...groupStockLengths].sort((a, b) =>
+          Number(Math.abs(b - primary) < EPS) - Number(Math.abs(a - primary) < EPS) || a - b);
+        let current = null;
 
-      if (ordered.length <= 600) {
-        candidates.push(packBestFill(ordered, 'auto'));
-      }
-
-      for (const cap of groupStockLengths) {
-        if (groupStockLengths.length > 1) {
-          candidates.push(pack(ordered, { preferSaving: true, preferOpen: true, stockChoice: cap }));
-          candidates.push(pack(ordered, { preferSaving: false, preferOpen: false, stockChoice: cap }));
-          if (ordered.length <= 600) candidates.push(packBestFill(ordered, cap));
-        }
-      }
-
-      if (ordered.length <= 1800) {
-        const byAngles = [...ordered].sort(
-          (a, b) =>
-            Math.min(a.left, a.right) - Math.min(b.left, b.right) ||
-            Math.max(a.left, a.right) - Math.max(b.left, b.right) ||
-            b.length - a.length
-        );
-        const byPairAffinity = [...ordered].sort(
-          (a, b) =>
-            Math.abs(a.left - 90) + Math.abs(a.right - 90) > Math.abs(b.left - 90) + Math.abs(b.right - 90)
-              ? -1
-              : b.length - a.length
-        );
-        candidates.push(
-          pack(byAngles, { preferSaving: true, preferOpen: false }),
-          pack(byAngles, { preferSaving: true, preferOpen: true }),
-          pack(byPairAffinity, { preferSaving: true, preferOpen: true })
-        );
-        if (entries.length) {
-          candidates.push(pack([...ordered].reverse(), { preferSaving: false, preferOpen: true }));
-        }
-      }
-
-      const improvedCandidates = candidates.map(localImprove);
-      improvedCandidates.sort(compareSolutions);
-
-      // Exact Branch-and-Bound for straight 90° cuts (both inventory-only and new stock!)
-      const allStraight = ordered.every(c => Math.abs(c.left - 90) < EPS && Math.abs(c.right - 90) < EPS);
-      if (allStraight && ordered.length <= 50 && !improvedCandidates[0].unplaced.length && Date.now() - solverStart < GLOBAL_BUDGET_MS) {
-        const maxStockCap = groupStockLengths[groupStockLengths.length - 1];
-        const minTotalNeeded = ordered.reduce((s, c) => s + c.length + c.kRight, 0);
-        const invBins = initial();
-        const bestBoughtCount = improvedCandidates[0].bins.filter(b => !b.entry).length;
-        // Try finding a solution with strictly fewer bought bars (or 0 bought bars if inventory suffices)
-        const maxAllowedBars = improvedCandidates[0].bins.length;
-        const capPool = invBins.map(b => b.capacity);
-        const isInvPool = invBins.map(b => true);
-        while (capPool.length < maxAllowedBars) {
-          capPool.push(maxStockCap);
-          isInvPool.push(false);
+        function placeInOrder(b, c) {
+          const prev = b.cuts.at(-1);
+          // Straight adjacent cuts share their ordinary single saw cut.
+          if (!prev || (Math.abs(prev.placedRight - 90) < EPS && Math.abs(c.placedLeft - 90) < EPS)) {
+            return placement(b, c);
+          }
+          const extra = c.kLeft;
+          const start = b.used + extra;
+          const used = start + c.length + c.kRight;
+          if (used > b.capacity - b.trimEnd + EPS) return null;
+          return { b, c, start, used, overlap: 0, extra, match: false, saving: 0 };
         }
 
-        if (capPool.length <= 24 && bestBoughtCount > 0) {
-          const remaining = capPool.map((cap, idx) => cap - (isInvPool[idx] ? 0 : trimStart + trimEnd));
-          const assignment = new Array(ordered.length);
-          let visits = 0;
-          const MAX_VISITS = 35000;
-          let bestExactBought = bestBoughtCount;
-          let bestExactAssign = null;
-
-          function searchExact(i, boughtUsedCount) {
-            if (++visits > MAX_VISITS) return;
-            if (boughtUsedCount >= bestExactBought) return;
-            if (i === ordered.length) {
-              bestExactBought = boughtUsedCount;
-              bestExactAssign = assignment.slice();
-              return;
+        for (const item of items) {
+          const c = { ...item, _src: item };
+          let chosen = current && placeInOrder(current, c);
+          if (!chosen) {
+            for (let i = 0; i < invPool.length; i++) {
+              chosen = placeInOrder(invPool[i], c);
+              if (chosen) {
+                invPool.splice(i, 1);
+                break;
+              }
             }
-            const size = ordered[i].length + ordered[i].kRight;
-            const seenRem = new Set();
-            const orderBins = [];
-            for (let j = 0; j < remaining.length; j++) {
-              if (remaining[j] + EPS < size) continue;
-              const isUsed = remaining[j] < capPool[j] - (isInvPool[j] ? 0 : trimStart + trimEnd) - EPS;
-              const key = (isInvPool[j] ? 'I:' : 'N:') + remaining[j].toFixed(5) + ':' + (isUsed ? 1 : 0);
-              if (seenRem.has(key)) continue;
-              seenRem.add(key);
-              orderBins.push({ j, rem: remaining[j], isInv: isInvPool[j], isUsed });
+            if (!chosen) {
+              for (const cap of stockChoices) {
+                chosen = placeInOrder(blank(cap), c);
+                if (chosen) break;
+              }
             }
-            orderBins.sort((a, b) => Number(b.isInv) - Number(a.isInv) || Number(b.isUsed) - Number(a.isUsed) || a.rem - b.rem);
-            for (const cand of orderBins) {
-              const j = cand.j;
-              const nextBought = boughtUsedCount + (!cand.isInv && !cand.isUsed ? 1 : 0);
-              if (nextBought >= bestExactBought) continue;
-              remaining[j] -= size;
-              assignment[i] = j;
-              searchExact(i + 1, nextBought);
-              remaining[j] += size;
-              if (visits > MAX_VISITS) return;
+            if (chosen) {
+              current = chosen.b;
+              bins.push(current);
             }
           }
+          if (chosen) append(chosen);
+          else unplaced.push(item);
+        }
+        return { bins, unplaced };
+      }
 
-          searchExact(0, 0);
-          if (bestExactAssign) {
-            const exactBins = capPool.map((cap, idx) => blank(cap, isInvPool[idx] ? invBins[idx].entry : null));
-            ordered.forEach((c, i) => append(placement(exactBins[bestExactAssign[i]], { ...c, _src: c })));
-            const cleaned = shrinkBoughtBars({ bins: exactBins.filter(b => b.cuts.length), unplaced: [] });
-            if (compareSolutions(cleaned, improvedCandidates[0]) < 0) {
-              improvedCandidates.unshift(cleaned);
-              exactProfiles++;
+      let solution;
+      if (!optimizeNesting) {
+        solution = packInOrder(g.items);
+      } else {
+        const ordered = [...g.items].sort((a, b) => b.length - a.length || a.left - b.left || a.right - b.right);
+        const candidates = [
+          pack(ordered, { preferSaving: true, preferOpen: true }),
+          pack(ordered, { preferSaving: false, preferOpen: false }),
+          pack(ordered, { preferSaving: true, preferOpen: false })
+        ];
+
+        if (ordered.length <= 600) {
+          candidates.push(packBestFill(ordered, 'auto'));
+        }
+
+        for (const cap of groupStockLengths) {
+          if (groupStockLengths.length > 1) {
+            candidates.push(pack(ordered, { preferSaving: true, preferOpen: true, stockChoice: cap }));
+            candidates.push(pack(ordered, { preferSaving: false, preferOpen: false, stockChoice: cap }));
+            if (ordered.length <= 600) candidates.push(packBestFill(ordered, cap));
+          }
+        }
+
+        if (ordered.length <= 1800) {
+          const byAngles = [...ordered].sort(
+            (a, b) =>
+              Math.min(a.left, a.right) - Math.min(b.left, b.right) ||
+              Math.max(a.left, a.right) - Math.max(b.left, b.right) ||
+              b.length - a.length
+          );
+          const byPairAffinity = [...ordered].sort(
+            (a, b) =>
+              Math.abs(a.left - 90) + Math.abs(a.right - 90) > Math.abs(b.left - 90) + Math.abs(b.right - 90)
+                ? -1
+                : b.length - a.length
+          );
+          candidates.push(
+            pack(byAngles, { preferSaving: true, preferOpen: false }),
+            pack(byAngles, { preferSaving: true, preferOpen: true }),
+            pack(byPairAffinity, { preferSaving: true, preferOpen: true })
+          );
+          if (entries.length) {
+            candidates.push(pack([...ordered].reverse(), { preferSaving: false, preferOpen: true }));
+          }
+        }
+
+        const improvedCandidates = candidates.map(localImprove);
+        improvedCandidates.sort(compareSolutions);
+
+        // Exact Branch-and-Bound for straight 90° cuts (both inventory-only and new stock!)
+        const allStraight = ordered.every(c => Math.abs(c.left - 90) < EPS && Math.abs(c.right - 90) < EPS);
+        if (allStraight && ordered.length <= 50 && !improvedCandidates[0].unplaced.length && Date.now() - solverStart < GLOBAL_BUDGET_MS) {
+          const maxStockCap = groupStockLengths[groupStockLengths.length - 1];
+          const minTotalNeeded = ordered.reduce((s, c) => s + c.length + c.kRight, 0);
+          const invBins = initial();
+          const bestBoughtCount = improvedCandidates[0].bins.filter(b => !b.entry).length;
+          // Try finding a solution with strictly fewer bought bars (or 0 bought bars if inventory suffices)
+          const maxAllowedBars = improvedCandidates[0].bins.length;
+          const capPool = invBins.map(b => b.capacity);
+          const isInvPool = invBins.map(b => true);
+          while (capPool.length < maxAllowedBars) {
+            capPool.push(maxStockCap);
+            isInvPool.push(false);
+          }
+
+          if (capPool.length <= 24 && bestBoughtCount > 0) {
+            const remaining = capPool.map((cap, idx) => cap - (isInvPool[idx] ? 0 : trimStart + trimEnd));
+            const assignment = new Array(ordered.length);
+            let visits = 0;
+            const MAX_VISITS = 35000;
+            let bestExactBought = bestBoughtCount;
+            let bestExactAssign = null;
+
+            function searchExact(i, boughtUsedCount) {
+              if (++visits > MAX_VISITS) return;
+              if (boughtUsedCount >= bestExactBought) return;
+              if (i === ordered.length) {
+                bestExactBought = boughtUsedCount;
+                bestExactAssign = assignment.slice();
+                return;
+              }
+              const size = ordered[i].length + ordered[i].kRight;
+              const seenRem = new Set();
+              const orderBins = [];
+              for (let j = 0; j < remaining.length; j++) {
+                if (remaining[j] + EPS < size) continue;
+                const isUsed = remaining[j] < capPool[j] - (isInvPool[j] ? 0 : trimStart + trimEnd) - EPS;
+                const key = (isInvPool[j] ? 'I:' : 'N:') + remaining[j].toFixed(5) + ':' + (isUsed ? 1 : 0);
+                if (seenRem.has(key)) continue;
+                seenRem.add(key);
+                orderBins.push({ j, rem: remaining[j], isInv: isInvPool[j], isUsed });
+              }
+              orderBins.sort((a, b) => Number(b.isInv) - Number(a.isInv) || Number(b.isUsed) - Number(a.isUsed) || a.rem - b.rem);
+              for (const cand of orderBins) {
+                const j = cand.j;
+                const nextBought = boughtUsedCount + (!cand.isInv && !cand.isUsed ? 1 : 0);
+                if (nextBought >= bestExactBought) continue;
+                remaining[j] -= size;
+                assignment[i] = j;
+                searchExact(i + 1, nextBought);
+                remaining[j] += size;
+                if (visits > MAX_VISITS) return;
+              }
+            }
+
+            searchExact(0, 0);
+            if (bestExactAssign) {
+              const exactBins = capPool.map((cap, idx) => blank(cap, isInvPool[idx] ? invBins[idx].entry : null));
+              ordered.forEach((c, i) => append(placement(exactBins[bestExactAssign[i]], { ...c, _src: c })));
+              const cleaned = shrinkBoughtBars({ bins: exactBins.filter(b => b.cuts.length), unplaced: [] });
+              if (compareSolutions(cleaned, improvedCandidates[0]) < 0) {
+                improvedCandidates.unshift(cleaned);
+                exactProfiles++;
+              }
             }
           }
         }
-      }
 
-      const { bins, unplaced } = improvedCandidates[0];
-      bins.sort((a, b) => Number(!!b.entry) - Number(!!a.entry) || a.capacity - b.capacity);
+        solution = improvedCandidates[0];
+      }
+      const { bins, unplaced } = solution;
+      if (optimizeNesting) bins.sort((a, b) => Number(!!b.entry) - Number(!!a.entry) || a.capacity - b.capacity);
       for (const b of bins) if (b.entry) b.entry.used++;
 
       const bought = bins.filter(b => !b.entry);
@@ -1056,7 +1116,7 @@
       const patterns = new Map();
       let ownNumber = 0;
       let buyNumber = 0;
-      bins.forEach(b => {
+      bins.forEach((b, binIdx) => {
         const source = b.entry ? 'inventory' : 'purchase';
         const num = b.entry ? ++ownNumber : ++buyNumber;
         const cleanCuts = b.cuts.map(({ _src, ...rest }) => ({
@@ -1071,7 +1131,7 @@
           existingOff.count++;
           reusableOffcutsMap.set(rKey, existingOff);
         }
-        const key = JSON.stringify([source, b.capacity, cleanCuts]);
+        const key = optimizeNesting ? JSON.stringify([source, b.capacity, cleanCuts]) : String(binIdx);
         const existing = patterns.get(key);
         if (existing) {
           existing.count++;
@@ -1217,8 +1277,9 @@
       trimStart,
       trimEnd,
       minReusableOffcut,
-      allowFlip,
-      allowEndFlip,
+      optimizeNesting,
+      allowFlip: optimizeNesting && allowFlip,
+      allowEndFlip: optimizeNesting && allowEndFlip,
       materialType: defaultMaterial,
       densityKgDm3: defaultDensity,
       pricePerMeter: defaultPricePerMeter,

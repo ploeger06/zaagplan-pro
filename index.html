@@ -177,7 +177,7 @@
           <p class="hint">Trim- en klemtoeslag gelden voor nieuwe handelslengtes. Reststukken vanaf de ingestelde grens worden als herbruikbare voorraad geteld.</p>
         </details>
 
-        <p class="hint">Passende verstekken delen één zaagsnede. Bij schuine sneden rekent het model met de geprojecteerde zaagbreedte in de lengterichting.</p>
+        <p class="hint">Met automatische nesting zoekt het programma een efficiënte indeling. Zet deze bij Resultaat &amp; Calculatie uit om de invoervolgorde per profiel te behouden, zonder automatisch draaien of schuine verstekken te nesten. Zaagbreedte blijft meegerekend. Bij automatische nesting kunnen passende verstekken één zaagsnede delen.</p>
       </section>
 
       <section class="panel inventory" id="panel-inventory">
@@ -206,7 +206,10 @@
 
       <div class="results-head">
         <h2>Resultaat &amp; Calculatie</h2>
-        <div class="live"><span></span> Live geoptimaliseerd</div>
+        <div class="nesting-control">
+          <label class="flip-control"><input type="checkbox" id="optimize-nesting" checked aria-describedby="nest-mode"> Automatische nesting</label>
+          <span id="nest-mode" class="nest-mode" aria-live="polite">Geoptimaliseerd</span>
+        </div>
       </div>
 
       <section class="metrics" aria-label="Samenvatting">

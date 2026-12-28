@@ -14,6 +14,7 @@ const defaultState = () => ({
   densityKgDm3: 7.85,
   pricePerMeter: 0,
   cutCost: 0,
+  optimizeNesting: true,
   allowFlip: true,
   allowEndFlip: true,
   useInventory: true,
@@ -401,6 +402,7 @@ function applyState() {
   $('price-meter').value = state.pricePerMeter ?? 0;
   $('cut-cost').value = state.cutCost ?? 0;
   $('project').value = state.project || '';
+  $('optimize-nesting').checked = state.optimizeNesting !== false;
   $('allow-flip').checked = state.allowFlip !== false;
   $('allow-end-flip').checked = state.allowEndFlip !== false;
   $('use-inventory').checked = state.useInventory !== false;
@@ -547,7 +549,7 @@ function renderPlan(r) {
           tbody.append(trTrim);
         }
         p.cuts.forEach((c, cIdx) => {
-          const checkKey = g.profile + '|' + pIdx + '|' + cIdx;
+          const checkKey = (state.optimizeNesting === false ? 'invoer|' : '') + g.profile + '|' + pIdx + '|' + cIdx;
           const tr = el('tr');
           if (state.checkedCuts[checkKey]) tr.classList.add('done-cut');
           const orient = [c.flipped ? '↻ lengte-as' : '', c.endFlipped ? '⇄ kop-staart' : ''].filter(Boolean).join(' ') || 'Standaard';
@@ -632,7 +634,7 @@ function renderResult(r) {
   $('cuts-total').textContent = number(r.totalCuts) + ' sneden';
   $('surface-area').textContent = r.surfaceAreaM2 > 0 ? number(r.surfaceAreaM2) + ' m²' : '–';
   $('order-sub').textContent = r.profiles.length + ' ' + (r.profiles.length === 1 ? 'profiel' : 'profielen') + ' · Gepland ' + number(r.planned) + '/' + number(r.pieces) + ' stuks';
-  $('plan-sub').textContent = state.planView === 'shopfloor' ? 'Stap-voor-stap aanslagmaten voor de zaagmachine' : 'Zaagverdeling per beschikbare lengte';
+  $('plan-sub').textContent = state.planView === 'shopfloor' ? 'Stap-voor-stap aanslagmaten voor de zaagmachine' : (r.optimizeNesting ? 'Zaagverdeling per beschikbare lengte' : 'Zaagverdeling in invoervolgorde per profiel');
 
   const table = $('order');
   table.replaceChildren();
@@ -717,6 +719,10 @@ function renderResult(r) {
 
 function update() {
   updateDiagrams();
+  const optimize = state.optimizeNesting !== false;
+  $('optimize-nesting').checked = optimize;
+  $('allow-flip').disabled = $('allow-end-flip').disabled = !optimize;
+  $('nest-mode').textContent = optimize ? 'Geoptimaliseerd' : 'Invoervolgorde';
   save();
   const invCount = state.inventory.reduce((sum, row) => sum + (Number.isFinite(Number(row.qty)) && Number(row.qty) > 0 ? Number(row.qty) : 0), 0);
   $('inventory-count').textContent = number(invCount) + ' lengtes';
@@ -740,6 +746,7 @@ function update() {
         trimStart: Number(state.trimStart ?? 0),
         trimEnd: Number(state.trimEnd ?? 0),
         minReusableOffcut: Number(state.minReusableOffcut ?? 400),
+        optimizeNesting: optimize,
         allowEndFlip: state.allowEndFlip !== false,
         material: state.material,
         densityKgDm3: Number(state.densityKgDm3 ?? 7.85),
@@ -903,6 +910,7 @@ $('density').oninput = e => { state.densityKgDm3 = e.target.value; update(); };
 $('price-meter').oninput = e => { state.pricePerMeter = e.target.value; update(); };
 $('cut-cost').oninput = e => { state.cutCost = e.target.value; update(); };
 $('project').oninput = e => { state.project = e.target.value; save(); };
+$('optimize-nesting').onchange = e => { state.optimizeNesting = e.target.checked; update(); };
 $('allow-flip').onchange = e => { state.allowFlip = e.target.checked; update(); };
 $('allow-end-flip').onchange = e => { state.allowEndFlip = e.target.checked; update(); };
 $('use-inventory').onchange = e => { state.useInventory = e.target.checked; renderInventory(); update(); };
